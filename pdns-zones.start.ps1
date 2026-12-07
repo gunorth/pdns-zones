@@ -27,7 +27,7 @@ ATTENTION : le bloc What-If est commente ; la commande finale deploie reellement
 
 ##### mettre à jour
 $RgDns = "alz-test-dns-2"
-$HubVnetIds   = @("/subscriptions/3ec0c0c4-4d1a-4c0d-992b-5f9e4489c32e/resourceGroups/alz-test-dns-2/providers/Microsoft.Network/virtualNetworks/alz-test-nw")# [string[]] $Regions      = @("francecentral", "westeurope")
+$HubVnetIds   = @("idVNET")
 $Regions      = @("francecentral", "westeurope")
 #####
 
