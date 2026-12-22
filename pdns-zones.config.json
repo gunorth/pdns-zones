@@ -1,0 +1,13 @@
+{
+  // Configuration for Private DNS Zones deployment
+  "resourceGroupName": "",
+  "hubVnetIds": [
+    ""
+  ],
+  "regions": [
+    ""
+  ],
+  // fin Configuration for Private DNS Zones deployment
+  "definitionFile": "Deploy-Private-DNS-Zones.alz_policy_set_definition_mysql.json",
+  "excludeRegex": "\\.data\\.privatelink\\.azurecr\\.io$"
+}

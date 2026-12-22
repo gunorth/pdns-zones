@@ -1,32 +1,36 @@
 # Gestion des zones Private DNS Azure
 
-Creation des zones DNS privees definies dans l'initiative Azure Landing Zones
-`Deploy-Private-DNS-Zones`, puis liaison de chaque zone aux VNet hub configures.
+Ce depot prepare et peut deployer les zones Azure Private DNS pour les services
+PaaS. Le script principal utilise actuellement la definition MySQL reduite
+`Deploy-Private-DNS-Zones.alz_policy_set_definition_mysql.json`, qui conserve
+uniquement `privatelink.mysql.database.azure.com`.
 
-Les zones sont globales. Les noms regionaux sont generes pour les regions choisies,
-les doublons et les valeurs vides sont retires. Les zones ACR data
-(`*.data.privatelink.azurecr.io`) sont exclues par defaut.
+Le modele Bicep cree les zones DNS privees dans un groupe de ressources, puis
+les lie aux VNet hub configures. Les liaisons ont
+`registrationEnabled: false`.
 
-L'enregistrement automatique des machines virtuelles est desactive sur les
-liaisons. Ce projet ne cree pas de private endpoints, de records DNS applicatifs
-ou d'affectations Azure Policy.
+Ce projet ne cree pas de private endpoints, d'enregistrements DNS applicatifs
+ni d'affectations Azure Policy.
 
-> **Attention : le script principal effectue actuellement un deploiement reel.
-> Le bloc What-If est commente. Suivre la procedure de previsualisation avant
-> toute execution.**
+> **Attention : [pdns-zones.start.ps1](./pdns-zones.start.ps1) execute le bloc
+> What-If par defaut. Avec `-Apply`, il execute le What-If puis lance
+> immediatement le deploiement reel, sans demander de confirmation.**
 
 ## Fichiers
 
 | Fichier | Role |
 | --- | --- |
-| [pdns-zones.start.ps1](./pdns-zones.start.ps1) | Preparation des noms de zones et deploiement Bicep ; contient aussi le bloc What-If et son rapport. |
-| [pdns-zones.bicep](./pdns-zones.bicep) | Zones DNS et liaisons zone x VNet, avec un parallelisme limite a 25 par boucle. |
-| [Deploy-Private-DNS-Zones.alz_policy_set_definition.json](./Deploy-Private-DNS-Zones.alz_policy_set_definition.json) | Source locale des noms de zones et des codes regionaux. |
-| [createLandingPrivateDNS.ps1](./createLandingPrivateDNS.ps1) | Alternative PowerShell sans Bicep, en simulation par defaut ; execution avec `-Execute`. |
+| [pdns-zones.start.ps1](./pdns-zones.start.ps1) | Charge la definition locale, construit les noms de zones, execute What-If et peut lancer le deploiement. |
+| [pdns-zones.config.json](./pdns-zones.config.json) | Parametres du groupe de ressources, des VNet, des regions et des zones a traiter. |
+| [pdns-zones.bicep](./pdns-zones.bicep) | Cree les zones DNS et leurs liaisons aux VNet, avec un parallelisme limite a 25 par boucle. |
+| [Deploy-Private-DNS-Zones.alz_policy_set_definition_mysql.json](./Deploy-Private-DNS-Zones.alz_policy_set_definition_mysql.json) | Definition reduite contenant uniquement la zone DNS privee MySQL. |
+| [Deploy-Private-DNS-Zones.alz_policy_set_definition.json](./Deploy-Private-DNS-Zones.alz_policy_set_definition.json) | Definition complete conservant les autres zones de reference. |
+| [whatif-result.json](./whatif-result.json) | Dernier resultat What-If au format JSON. |
+| [whatif-result.txt](./whatif-result.txt) | Rapport What-If lisible genere avec le dernier resultat. |
 
 ## Prerequis
 
-- Windows et PowerShell 7, dans une **nouvelle session**.
+- Windows et PowerShell 7, dans une nouvelle session.
 - Bicep CLI accessible dans le `PATH`.
 - Un compte Azure autorise a deployer et gerer les zones DNS dans le groupe cible,
   et a lier les VNet concernes.
@@ -37,7 +41,7 @@ ou d'affectations Azure Policy.
 Installer les versions de modules utilisees pour ce projet si elles sont absentes :
 
 ```powershell
-Install-Module Az.Accounts -RequiredVersion 5.5.3 -Scope CurrentUser -Repository PSGallery
+Install-Module Az.Accounts -RequiredVersion 5.5.5 -Scope CurrentUser -Repository PSGallery
 Install-Module Az.Resources -RequiredVersion 10.2.1 -Scope CurrentUser -Repository PSGallery
 ```
 
@@ -56,7 +60,7 @@ Importer les modules dans cet ordre pour eviter le chargement d'une ancienne
 version d'Az.Accounts :
 
 ```powershell
-Import-Module Az.Accounts -RequiredVersion 5.5.3 -ErrorAction Stop
+Import-Module Az.Accounts -RequiredVersion 5.5.5 -ErrorAction Stop
 Import-Module Az.Resources -RequiredVersion 10.2.1 -ErrorAction Stop
 
 # Chemin de Bicep lorsqu'il est installe par Azure CLI.
@@ -75,36 +79,43 @@ principal sont relatifs au dossier de travail.
 
 ## Configuration
 
-Modifier les variables en tete de
-[pdns-zones.start.ps1](./pdns-zones.start.ps1) :
+Modifier [pdns-zones.config.json](./pdns-zones.config.json) selon votre
+environnement :
 
-```powershell
-$RgDns = '<groupe de ressources des zones DNS>'
-$HubVnetIds = @(
-  '/subscriptions/<subscription-id>/resourceGroups/<rg-hub>/providers/Microsoft.Network/virtualNetworks/<vnet-hub>'
-)
-$Regions = @('francecentral', 'westeurope')
+```json
+{
+  "resourceGroupName": "<groupe de ressources des zones DNS>",
+  "hubVnetIds": [
+    "/subscriptions/<subscription-id>/resourceGroups/<rg-hub>/providers/Microsoft.Network/virtualNetworks/<vnet-hub>"
+  ],
+  "regions": ["francecentral", "westeurope"],
+  "definitionFile": "Deploy-Private-DNS-Zones.alz_policy_set_definition_mysql.json",
+  "excludeRegex": "\\.data\\.privatelink\\.azurecr\\.io$"
+}
 ```
 
-- `$RgDns` : groupe cible dans l'abonnement selectionne.
-- `$HubVnetIds` : IDs complets des VNet existants. Chaque zone sera liee a
+- `resourceGroupName` : groupe cible dans l'abonnement selectionne.
+- `hubVnetIds` : IDs complets des VNet existants. Chaque zone sera liee a
   **tous** ces VNet.
-- `$Regions` : noms techniques presents dans la table
-  `dnzZoneRegionShortNames` du JSON.
-- `$ExcludeRegex` : filtre des zones a exclure.
+- `regions` : noms techniques presents dans la table
+  `dnzZoneRegionShortNames` du fichier de definition.
+- `definitionFile` : chemin du fichier de definition, relatif au dossier du
+  script. Pour utiliser toutes les zones, choisir
+  `Deploy-Private-DNS-Zones.alz_policy_set_definition.json`.
+- `excludeRegex` : expression reguliere des zones a exclure ; utiliser `""`
+  pour ne rien exclure. Doubler les barres obliques inverses dans le JSON.
+
+Les tableaux `hubVnetIds` et `regions` doivent contenir au moins une valeur.
+Le script charge et valide cette configuration avant toute commande Azure.
 
 Le parametre Bicep `zoneNames` doit recevoir le tableau de chaines `$zones`,
 et non l'objet `$zoneNames` lu directement depuis le JSON.
 
 ## 1. Previsualiser les changements
 
-Dans [pdns-zones.start.ps1](./pdns-zones.start.ps1) :
-
-1. Commenter **toute la commande finale** `New-AzResourceGroupDeployment`,
-   y compris ses lignes de continuation.
-2. Decommenter le bloc `1) Dry-run`, de `$whatIfPath` jusqu'au message
-   `Rapport lisible enregistre`, en conservant les commentaires descriptifs.
-3. Executer :
+Dans [pdns-zones.config.json](./pdns-zones.config.json), verifier que les
+valeurs correspondent a votre environnement.
+Sans `-Apply`, seule la simulation est executee :
 
 ```powershell
 .\pdns-zones.start.ps1
@@ -136,54 +147,28 @@ reussite du deploiement.
 
 ## 2. Deployer
 
-Apres relecture du rapport :
-
-1. Commenter a nouveau le bloc Dry-run.
-2. Decommenter toute la commande finale `New-AzResourceGroupDeployment`.
-3. Verifier le contexte Azure et relancer le script :
+Apres relecture du rapport, verifier une nouvelle fois le contexte Azure et
+relancer le script avec `-Apply` :
 
 ```powershell
 Get-AzContext
-.\pdns-zones.start.ps1
+.\pdns-zones.start.ps1 -Apply
 ```
 
-Cette execution cree ou met a jour les zones et les liaisons du modele.
+Cette execution relance le What-If, puis cree ou met a jour les zones et les
+liaisons du modele sans confirmation supplementaire. Si le What-If echoue avec
+une erreur, le deploiement n'est pas lance.
 Les noms des liaisons sont construits sous la forme `link-<nom-du-vnet>`.
-
-## Alternative PowerShell sans Bicep
-
-[createLandingPrivateDNS.ps1](./createLandingPrivateDNS.ps1) utilise aussi
-le module `Az.PrivateDns`, a installer et importer en plus des modules precedents :
-
-```powershell
-Install-Module Az.PrivateDns -Scope CurrentUser -Repository PSGallery
-Import-Module Az.PrivateDns -ErrorAction Stop
-
-$parameters = @{
-  SubConn    = '<ID de votre abonnement>'
-  RgDns      = '<groupe de ressources des zones DNS>'
-  HubVnetIds = @('/subscriptions/<subscription-id>/resourceGroups/<rg-hub>/providers/Microsoft.Network/virtualNetworks/<vnet-hub>')
-  DefFile    = '.\Deploy-Private-DNS-Zones.alz_policy_set_definition.json'
-}
-
-# Simulation par defaut : lectures Azure, sans creation.
-.\createLandingPrivateDNS.ps1 @parameters
-
-# Creation reelle, uniquement apres validation.
-.\createLandingPrivateDNS.ps1 @parameters -Execute
-```
-
-Cette alternative peut creer le groupe de ressources s'il est absent. Sans
-`-DefFile`, elle lit la definition depuis le management group indique par
-`-MgRoot`, ce qui necessite les droits de lecture correspondants.
-Elle exporte la liste des zones dans `zones.txt` dans le dossier de travail.
 
 ## Depannage
 
 - **Az.Resources ne peut pas etre charge** : fermer la session, en ouvrir une
-  nouvelle et importer Az.Accounts 5.5.3 avant Az.Resources 10.2.1.
+  nouvelle et importer Az.Accounts 5.5.5 avant Az.Resources 10.2.1.
 - **Cannot find Bicep** : verifier `bicep --version` et ajouter le dossier
   contenant `bicep.exe` au `PATH` de la session.
+- **Le proxy ou la source PSGallery est inaccessible** : verifier le VPN, le
+  proxy d'entreprise et `Get-PSRepository`. Les modules doivent etre obtenus
+  depuis une source autorisee par l'organisation.
 - **Object, expected String** : transmettre `-zoneNames $zones`, pas
   `-zoneNames $zoneNames`.
 - **Region absente** : verifier le nom technique dans

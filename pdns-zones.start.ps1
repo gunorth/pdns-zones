@@ -19,20 +19,50 @@ Verifier avant execution :
   - Le groupe de ressources cible et les VNet a lier existent.
   - Le compte dispose des droits de deploiement et de gestion des zones DNS
     dans le groupe cible, et du droit de liaison sur les VNet.
+  - Le fichier pdns-zones.config.json est renseigne.
   - Le JSON de definitions et pdns-zones.bicep sont presents.
   - Lancer le script depuis son dossier (le chemin Bicep final est relatif).
 
-ATTENTION : le bloc What-If est commente ; la commande finale deploie reellement.
+Sans -Apply, le script execute uniquement le What-If.
+Avec -Apply, il effectue le What-If puis lance le deploiement reel.
 #>
 
-##### mettre à jour
-$RgDns = "alz-test-dns-2"
-$HubVnetIds   = @("/subscriptions/3ec0c0c4-4d1a-4c0d-992b-5f9e4489c32e/resourceGroups/alz-test-dns-2/providers/Microsoft.Network/virtualNetworks/alz-test-nw")
-$Regions      = @("francecentral", "westeurope")
-#####
+param(
+  [switch]$Apply
+)
 
-$def = Get-Content -Path "./Deploy-Private-DNS-Zones.alz_policy_set_definition.json" -Raw | ConvertFrom-Json
-$ExcludeRegex = '\.data\.privatelink\.azurecr\.io$'   # zones ACR data exclues
+$configPath = Join-Path $PSScriptRoot 'pdns-zones.config.json'
+$config = Get-Content -LiteralPath $configPath -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+
+foreach ($key in @('resourceGroupName', 'definitionFile')) {
+  if ($config.$key -isnot [string] -or [string]::IsNullOrWhiteSpace($config.$key)) {
+    throw "Le parametre '$key' doit etre une chaine non vide dans $configPath."
+  }
+}
+foreach ($key in @('hubVnetIds', 'regions')) {
+  if ($config.$key -isnot [array] -or $config.$key.Count -eq 0) {
+    throw "Le parametre '$key' doit etre un tableau non vide dans $configPath."
+  }
+  foreach ($value in $config.$key) {
+    if ($value -isnot [string] -or [string]::IsNullOrWhiteSpace($value)) {
+      throw "Les valeurs de '$key' doivent etre des chaines non vides dans $configPath."
+    }
+  }
+}
+if ($config.excludeRegex -isnot [string]) {
+  throw "Le parametre 'excludeRegex' doit etre une chaine dans $configPath."
+}
+try {
+  $excludePattern = [regex]::new($config.excludeRegex)
+} catch [System.ArgumentException] {
+  throw "Le parametre 'excludeRegex' est invalide dans $configPath : $($_.Exception.Message)"
+}
+
+$RgDns = $config.resourceGroupName
+$HubVnetIds = $config.hubVnetIds
+$Regions = $config.regions
+$definitionPath = Join-Path $PSScriptRoot $config.definitionFile
+$def = Get-Content -LiteralPath $definitionPath -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
 
 $zoneNames  = $def.properties.parameters.dnsZoneNames.defaultValue
 $shortNames = $def.properties.parameters.dnzZoneRegionShortNames.defaultValue
@@ -51,7 +81,9 @@ $zones = foreach ($p in $zoneNames.PSObject.Properties) {
     $p.Value.Replace('{regionName}', $r).Replace('{regionCode}', $shortNames.$r)
   }
 }
-$zones = @($zones | Sort-Object -Unique | Where-Object { $_ -notmatch $ExcludeRegex })
+$zones = @($zones | Sort-Object -Unique | Where-Object {
+  $config.excludeRegex -eq '' -or -not $excludePattern.IsMatch($_)
+})
 Write-Host "$($zones.Count) zones à traiter"
 
 # 1) Dry-run
@@ -99,7 +131,9 @@ Write-Host "Rapport lisible enregistré : $whatIfReportPath"
 
 
 # 2) Création des private DNS
-# New-AzResourceGroupDeployment -ResourceGroupName $RgDns `
-#   -Name "pdns-zones-$(Get-Date -Format yyyyMMddHHmm)" `
-#   -TemplateFile ./pdns-zones.bicep `
-#   -zoneNames $zones -hubVnetIds $HubVnetIds
+if ($Apply) {
+  New-AzResourceGroupDeployment -ResourceGroupName $RgDns `
+    -Name "pdns-zones-$(Get-Date -Format yyyyMMddHHmm)" `
+    -TemplateFile .\pdns-zones.bicep `
+    -zoneNames $zones -hubVnetIds $HubVnetIds -ErrorAction Stop
+}

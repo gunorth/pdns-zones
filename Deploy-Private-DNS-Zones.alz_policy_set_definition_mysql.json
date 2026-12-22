@@ -1,0 +1,195 @@
+{
+  "name": "Deploy-Private-DNS-Zones",
+  "properties": {
+    "description": "This policy initiative is a group of policies that ensures private endpoints to Azure PaaS services are integrated with Azure Private DNS zones",
+    "displayName": "Configure Azure PaaS services to use private DNS zones",
+    "metadata": {
+      "alzCloudEnvironments": [
+        "AzureCloud"
+      ],
+      "category": "Network",
+      "source": "https://github.com/Azure/Enterprise-Scale/",
+      "version": "2.6.1"
+    },
+    "parameters": {
+      "azureMySQLPrivateDnsZoneId": {
+        "defaultValue": "",
+        "metadata": {
+          "description": "Private DNS Zone Identifier",
+          "displayName": "azureMySQLPrivateDnsZoneId",
+          "strongType": "Microsoft.Network/privateDnsZones"
+        },
+        "type": "string"
+      },
+      "dnsZoneNames": {
+        "defaultValue": {
+          "azureMySQLPrivateDnsZoneId": "privatelink.mysql.database.azure.com"
+        },
+        "metadata": {
+          "description": "The list of private DNS zone names to be used for the Azure PaaS services.",
+          "displayName": "DNS Zone Names"
+        },
+        "type": "object"
+      },
+      "dnsZoneRegion": {
+        "defaultValue": "changeme",
+        "metadata": {
+          "description": "The region where the private DNS zones are deployed. If this is specified, it will override any individual private DNS zone resource ids specified.",
+          "displayName": "Region"
+        },
+        "type": "string"
+      },
+      "dnsZoneResourceGroupName": {
+        "defaultValue": "",
+        "metadata": {
+          "description": "The resource group where the private DNS zones are deployed. If this is specified, it will override any individual private DNS zone resource ids specified.",
+          "displayName": "Resource Group Name"
+        },
+        "type": "string"
+      },
+      "dnsZoneResourceType": {
+        "defaultValue": "Microsoft.Network/privateDnsZones",
+        "metadata": {
+          "description": "The resource type where the private DNS zones are deployed. If this is specified, it will override any individual private DNS zone resource ids specified.",
+          "displayName": "Resource Type"
+        },
+        "type": "string"
+      },
+      "dnsZoneSubscriptionId": {
+        "defaultValue": "",
+        "metadata": {
+          "description": "The subscription id where the private DNS zones are deployed. If this is specified, it will override any individual private DNS zone resource ids specified.",
+          "displayName": "Subscription Id"
+        },
+        "type": "string"
+      },
+      "dnzZoneRegionShortNames": {
+        "defaultValue": {
+          "australiacentral": "acl",
+          "australiacentral2": "acl2",
+          "australiaeast": "ae",
+          "australiasoutheast": "ase",
+          "austriaeast": "aue",
+          "belgiumcentral": "bec",
+          "brazilsouth": "brs",
+          "brazilsoutheast": "bse",
+          "canadacentral": "cnc",
+          "canadaeast": "cne",
+          "centralindia": "inc",
+          "centralus": "cus",
+          "centraluseuap": "ccy",
+          "changeme": "changeme",
+          "chilecentral": "clc",
+          "denmarkeast": "dke",
+          "eastasia": "ea",
+          "eastus": "eus",
+          "eastus2": "eus2",
+          "eastus2euap": "ecy",
+          "eastus3": "eus3",
+          "francecentral": "frc",
+          "francesouth": "frs",
+          "germanynorth": "gn",
+          "germanywestcentral": "gwc",
+          "indiasouthcentral": "insc",
+          "indonesiacentral": "idc",
+          "israelcentral": "ilc",
+          "israelnorthwest": "iln",
+          "italynorth": "itn",
+          "japaneast": "jpe",
+          "japanwest": "jpw",
+          "jioindiacentral": "jic",
+          "jioindiawest": "jiw",
+          "koreacentral": "krc",
+          "koreasouth": "krs",
+          "malaysiasouth": "mys",
+          "malaysiawest": "myw",
+          "mexicocentral": "mxc",
+          "newzealandnorth": "nzn",
+          "northcentralus": "ncus",
+          "northeastus5": "ne5s",
+          "northeurope": "ne",
+          "norwayeast": "nwe",
+          "norwaywest": "nww",
+          "polandcentral": "plc",
+          "qatarcentral": "qac",
+          "southafricanorth": "san",
+          "southafricawest": "saw",
+          "southcentralus": "scus",
+          "southcentralus2": "usc2",
+          "southeastasia": "sea",
+          "southeastus": "use",
+          "southeastus3": "use3",
+          "southeastus5": "use5",
+          "southindia": "ins",
+          "southwestus": "swus",
+          "spaincentral": "spc",
+          "swedencentral": "sdc",
+          "swedensouth": "sds",
+          "switzerlandnorth": "szn",
+          "switzerlandwest": "szw",
+          "taiwannorth": "twn",
+          "taiwannorthwest": "tnw",
+          "uaecentral": "uac",
+          "uaenorth": "uan",
+          "uksouth": "uks",
+          "ukwest": "ukw",
+          "usdodcentral": "udc",
+          "usdodeast": "ude",
+          "usgovarizona": "uga",
+          "usgovtexas": "ugt",
+          "usgovvirginia": "ugv",
+          "westcentralus": "wcus",
+          "westeurope": "we",
+          "westindia": "inw",
+          "westus": "wus",
+          "westus2": "wus2",
+          "westus3": "wus3"
+        },
+        "metadata": {
+          "description": "Mapping of region to private DNS zone resource id. If the region is not specified, the default private DNS zone resource id will be used.",
+          "displayName": "Region Short Name Mapping"
+        },
+        "type": "object"
+      },
+      "effect": {
+        "allowedValues": [
+          "DeployIfNotExists",
+          "Disabled"
+        ],
+        "defaultValue": "DeployIfNotExists",
+        "metadata": {
+          "description": "Enable or disable the execution of the policy",
+          "displayName": "Effect"
+        },
+        "type": "string"
+      }
+    },
+    "policyDefinitions": [
+      {
+        "definitionVersion": "1.*.*",
+        "groupNames": [],
+        "parameters": {
+          "effect": {
+            "value": "[if(empty(if(equals(parameters('dnsZoneSubscriptionId'), ''), parameters('azureMySQLPrivateDnsZoneId'), parameters('dnsZoneNames').azureMySQLPrivateDnsZoneId)), 'Disabled', parameters('effect'))]"
+          },
+          "groupId": {
+            "value": "mysqlServer"
+          },
+          "location": {
+            "value": "*"
+          },
+          "privateDnsZoneId": {
+            "value": "[if(equals(parameters('dnsZoneSubscriptionId'), ''), parameters('azureMySQLPrivateDnsZoneId'), if(empty(parameters('dnsZoneNames').azureMySQLPrivateDnsZoneId), '', format('/subscriptions/{0}/resourceGroups/{1}/providers/{2}/{3}', parameters('dnsZoneSubscriptionId'), toLower(parameters('dnsZoneResourceGroupName')), parameters('dnsZoneResourceType'), replace(replace(parameters('dnsZoneNames').azureMySQLPrivateDnsZoneId, '{regionName}', parameters('dnsZoneRegion')), '{regionCode}', parameters('dnzZoneRegionShortNames')[parameters('dnsZoneRegion')]))))]"
+          },
+          "resourceType": {
+            "value": "Microsoft.DBforMySQL/flexibleServers"
+          }
+        },
+        "policyDefinitionId": "/providers/Microsoft.Management/managementGroups/contoso/providers/Microsoft.Authorization/policyDefinitions/Deploy-Private-DNS-Generic",
+        "policyDefinitionReferenceId": "DINE-Private-DNS-Azure-MySQL"
+      }
+    ],
+    "policyType": "Custom"
+  },
+  "type": "Microsoft.Authorization/policySetDefinitions"
+}
